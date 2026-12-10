@@ -761,6 +761,15 @@ let m = class extends A {
   forecastEntity(i, e = this.config) {
     return (i === "hourly" ? e == null ? void 0 : e.hourly_weather : e == null ? void 0 : e.daily_weather) ?? (e == null ? void 0 : e.current_weather) ?? "";
   }
+  forecastEnabled(i) {
+    var e, t;
+    return (i === "hourly" ? (e = this.config) == null ? void 0 : e.show_hourly_forecast : (t = this.config) == null ? void 0 : t.show_daily_forecast) !== !1;
+  }
+  // A forecast type that is switched off is neither fetched nor subscribed to.
+  releaseForecast(i) {
+    var e;
+    (e = this.forecastUnsubscribers.get(i)) == null || e(), this.forecastUnsubscribers.delete(i), this.forecastRetryAt.delete(i), this.liveForecasts.delete(i);
+  }
   loadData() {
     if (!(!this.hass || !this.config)) {
       for (const i of g0) this.loadForecast(i);
@@ -781,7 +790,12 @@ let m = class extends A {
   // Loads one forecast type unless it is already subscribed, loading, or waiting
   // out a retry backoff. Safe to call on every hass update.
   async loadForecast(i) {
-    if (!this.hass || !this.config || this.forecastPending.has(i) || this.forecastUnsubscribers.has(i) || Date.now() < (this.forecastRetryAt.get(i) ?? 0)) return;
+    if (!this.hass || !this.config) return;
+    if (!this.forecastEnabled(i)) {
+      this.releaseForecast(i);
+      return;
+    }
+    if (this.forecastPending.has(i) || this.forecastUnsubscribers.has(i) || Date.now() < (this.forecastRetryAt.get(i) ?? 0)) return;
     const e = this.forecastEntity(i), t = this.dataVersion;
     this.forecastPending.add(i), this.loadCachedForecast(e, i);
     const [, s] = await Promise.all([this.fetchForecast(e, i, t), this.subscribeForecast(e, i, t)]);
@@ -817,7 +831,7 @@ let m = class extends A {
         },
         { type: "weather/subscribe_forecast", entity_id: i, forecast_type: e }
       );
-      return t !== this.dataVersion ? (s(), !0) : (this.forecastUnsubscribers.set(e, s), !0);
+      return t !== this.dataVersion || !this.forecastEnabled(e) ? (s(), !0) : (this.forecastUnsubscribers.set(e, s), !0);
     } catch (s) {
       return console.warn("Weather Clock Card could not subscribe to forecast", e, i, s), !1;
     }

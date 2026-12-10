@@ -142,6 +142,16 @@ export class WeatherClockCard extends LitElement {
   private forecastEntity(type: ForecastType, config = this.config): string {
     return (type === "hourly" ? config?.hourly_weather : config?.daily_weather) ?? config?.current_weather ?? "";
   }
+  private forecastEnabled(type: ForecastType): boolean {
+    return (type === "hourly" ? this.config?.show_hourly_forecast : this.config?.show_daily_forecast) !== false;
+  }
+  // A forecast type that is switched off is neither fetched nor subscribed to.
+  private releaseForecast(type: ForecastType): void {
+    this.forecastUnsubscribers.get(type)?.();
+    this.forecastUnsubscribers.delete(type);
+    this.forecastRetryAt.delete(type);
+    this.liveForecasts.delete(type);
+  }
   private loadData(): void {
     if (!this.hass || !this.config) return;
     for (const type of FORECAST_TYPES) void this.loadForecast(type);
@@ -177,6 +187,7 @@ export class WeatherClockCard extends LitElement {
   // out a retry backoff. Safe to call on every hass update.
   private async loadForecast(type: ForecastType): Promise<void> {
     if (!this.hass || !this.config) return;
+    if (!this.forecastEnabled(type)) { this.releaseForecast(type); return; }
     if (this.forecastPending.has(type) || this.forecastUnsubscribers.has(type)) return;
     if (Date.now() < (this.forecastRetryAt.get(type) ?? 0)) return;
     const entity = this.forecastEntity(type);
@@ -225,9 +236,9 @@ export class WeatherClockCard extends LitElement {
         },
         { type: "weather/subscribe_forecast", entity_id: entity, forecast_type: type },
       );
-      // The card was reconfigured or detached while the subscription was being
-      // set up: close it right away instead of leaking it.
-      if (version !== this.dataVersion) { unsubscribe(); return true; }
+      // The card was reconfigured, detached or the forecast switched off while the
+      // subscription was being set up: close it right away instead of leaking it.
+      if (version !== this.dataVersion || !this.forecastEnabled(type)) { unsubscribe(); return true; }
       this.forecastUnsubscribers.set(type, unsubscribe);
       return true;
     } catch (error) {
