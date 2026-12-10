@@ -54,6 +54,8 @@ declare global { interface Window { customCards?: Array<Record<string, string>>;
 // dashboard can render them immediately, before the WebSocket subscription has
 // delivered its first message. This avoids the card growing once forecasts load.
 type ForecastType = "hourly" | "daily";
+const FORECAST_TYPES: ForecastType[] = ["hourly", "daily"];
+const FORECAST_RETRY_MS = 30_000;
 const FORECAST_CACHE_PREFIX = "weather-clock-card:forecast:";
 function readForecastCache(entity: string, type: ForecastType): Forecast[] | undefined {
   try {
@@ -87,11 +89,13 @@ export class WeatherClockCard extends LitElement {
   private eventsByCalendar = new Map<string, CalendarEvent[]>();
   private clock?: number;
   private refreshTimer?: number;
-  private needsInitialData = true;
-  private refreshQueued = false;
+  // Incremented whenever forecast loading is torn down or restarted, so late
+  // async results and subscription callbacks from older runs can be ignored.
   private dataVersion = 0;
-  private forecastSubscriptions = new Set<"hourly" | "daily">();
-  private forecastSubscriptionRequests = new Set<"hourly" | "daily">();
+  private calendarsRequested = false;
+  private forecastUnsubscribers = new Map<ForecastType, () => void>();
+  private forecastPending = new Set<ForecastType>();
+  private forecastRetryAt = new Map<ForecastType, number>();
   // Forecast types for which the live subscription has already delivered data.
   private liveForecasts = new Set<ForecastType>();
 
@@ -103,13 +107,15 @@ export class WeatherClockCard extends LitElement {
 
   public setConfig(config: CardConfig): void {
     if (!config.current_weather) throw new Error("current_weather is required");
+    const previous = this.config;
     this.config = config;
-    this.hourly = []; this.daily = [];
-    this.hourlyLoaded = false; this.dailyLoaded = false;
-    this.liveForecasts.clear();
-    this.dataVersion += 1;
-    this.needsInitialData = true;
-    this.queueInitialDataLoad();
+    // Only restart forecast loading when the forecast entities change. Other
+    // option changes keep the working subscriptions and the data on screen.
+    if (!previous || this.forecastEntity("hourly", previous) !== this.forecastEntity("hourly") || this.forecastEntity("daily", previous) !== this.forecastEntity("daily")) {
+      this.resetForecasts();
+    }
+    this.calendarsRequested = false;
+    this.loadData();
   }
 
   connectedCallback(): void {
@@ -117,37 +123,32 @@ export class WeatherClockCard extends LitElement {
     this.scheduleClock();
     // Forecasts are kept fresh by the WebSocket subscription. Only calendar
     // events need a timed refresh (for example when the date rolls over).
-    this.needsInitialData = true;
     this.refreshTimer = window.setInterval(() => void this.fetchCalendars(), 15 * 60 * 1000);
-    this.queueInitialDataLoad();
+    this.loadData();
   }
   disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this.clock) window.clearTimeout(this.clock);
     if (this.refreshTimer) window.clearInterval(this.refreshTimer);
-    this.clearSubscriptions();
+    this.teardownSubscriptions();
+    this.calendarsRequested = false;
   }
   protected updated(changed: Map<string, unknown>): void {
-    if (!changed.has("hass")) return;
-    // Match the built-in card's lifecycle: retry only when a subscription has
-    // not been established yet. The HA WebSocket client then keeps successful
-    // subscriptions alive across reconnects.
-    if (this.forecastSubscriptions.size < 2 && this.forecastSubscriptionRequests.size === 0) {
-      this.needsInitialData = true;
-    }
-    this.queueInitialDataLoad();
+    // Only load what is missing. Working subscriptions are never touched by
+    // ordinary hass updates, and failed ones are retried with a backoff.
+    if (changed.has("hass")) this.loadData();
   }
 
-  private queueInitialDataLoad(): void {
-    if (!this.needsInitialData || this.refreshQueued || !this.hass || !this.config) return;
-    this.refreshQueued = true;
-    queueMicrotask(async () => {
-      this.refreshQueued = false;
-      const version = this.dataVersion;
-      await this.subscribeData();
-      if (version === this.dataVersion) this.needsInitialData = false;
-      else this.queueInitialDataLoad();
-    });
+  private forecastEntity(type: ForecastType, config = this.config): string {
+    return (type === "hourly" ? config?.hourly_weather : config?.daily_weather) ?? config?.current_weather ?? "";
+  }
+  private loadData(): void {
+    if (!this.hass || !this.config) return;
+    for (const type of FORECAST_TYPES) void this.loadForecast(type);
+    if (!this.calendarsRequested) {
+      this.calendarsRequested = true;
+      void this.fetchCalendars();
+    }
   }
 
   private scheduleClock(): void {
@@ -157,33 +158,42 @@ export class WeatherClockCard extends LitElement {
     this.clock = window.setTimeout(() => this.scheduleClock(), delay);
   }
 
-  private clearSubscriptions(): void {
+  private teardownSubscriptions(): void {
+    this.dataVersion += 1;
+    this.forecastUnsubscribers.forEach((unsubscribe) => unsubscribe());
+    this.forecastUnsubscribers.clear();
+    this.forecastPending.clear();
+    this.forecastRetryAt.clear();
+    this.liveForecasts.clear();
     this.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
     this.eventsByCalendar.clear();
-    this.forecastSubscriptions.clear();
-    this.forecastSubscriptionRequests.clear();
   }
-  private async subscribeData(): Promise<void> {
+  private resetForecasts(): void {
+    this.teardownSubscriptions();
+    this.hourly = []; this.daily = [];
+    this.hourlyLoaded = false; this.dailyLoaded = false;
+  }
+  // Loads one forecast type unless it is already subscribed, loading, or waiting
+  // out a retry backoff. Safe to call on every hass update.
+  private async loadForecast(type: ForecastType): Promise<void> {
     if (!this.hass || !this.config) return;
-    this.clearSubscriptions();
-    // Some integrations still expose their latest forecast in the entity
-    // attributes. Render that cached value synchronously so editor previews
-    // and a freshly opened dashboard do not start out empty.
-    this.loadCachedForecast(this.config.hourly_weather ?? this.config.current_weather, "hourly");
-    this.loadCachedForecast(this.config.daily_weather ?? this.config.current_weather, "daily");
-    // The subscription can take a long time to deliver its first message, while
-    // weather.get_forecasts answers immediately from the integration's data.
-    // Use the service response for the first frame; the subscription keeps it live.
-    await Promise.all([
-      this.fetchForecast(this.config.hourly_weather ?? this.config.current_weather, "hourly"),
-      this.fetchForecast(this.config.daily_weather ?? this.config.current_weather, "daily"),
-      this.subscribeLiveUpdates(),
-      this.fetchCalendars(),
-    ]);
-  }
-  private async fetchForecast(entity: string, type: ForecastType): Promise<void> {
-    if (!this.hass) return;
+    if (this.forecastPending.has(type) || this.forecastUnsubscribers.has(type)) return;
+    if (Date.now() < (this.forecastRetryAt.get(type) ?? 0)) return;
+    const entity = this.forecastEntity(type);
     const version = this.dataVersion;
+    this.forecastPending.add(type);
+    // Render the last known forecast synchronously, then let the service
+    // response supply the first fresh frame and the subscription keep it live.
+    this.loadCachedForecast(entity, type);
+    const [, subscribed] = await Promise.all([this.fetchForecast(entity, type, version), this.subscribeForecast(entity, type, version)]);
+    if (version !== this.dataVersion) return;
+    this.forecastPending.delete(type);
+    // Both routes have settled: stop reserving placeholder space either way.
+    this.markLoaded(type);
+    if (!subscribed) this.forecastRetryAt.set(type, Date.now() + FORECAST_RETRY_MS);
+  }
+  private async fetchForecast(entity: string, type: ForecastType, version: number): Promise<void> {
+    if (!this.hass) return;
     try {
       const result = await this.hass.callWS<ActionResult<Record<string, { forecast?: Forecast[] }>>>({
         type: "call_service", domain: "weather", service: "get_forecasts",
@@ -198,16 +208,42 @@ export class WeatherClockCard extends LitElement {
       console.warn("Weather Clock Card could not load initial forecast", type, entity, error);
     }
   }
+  private async subscribeForecast(entity: string, type: ForecastType, version: number): Promise<boolean> {
+    if (!this.hass) return false;
+    try {
+      const unsubscribe = await this.hass.connection.subscribeMessage(
+        (message) => {
+          if (version !== this.dataVersion) return;
+          const data = (message.forecast ?? message.event?.forecast ?? []) as Forecast[];
+          this.liveForecasts.add(type);
+          this.applyForecast(type, data);
+          if (data.length) writeForecastCache(entity, type, data);
+        },
+        { type: "weather/subscribe_forecast", entity_id: entity, forecast_type: type },
+      );
+      // The card was reconfigured or detached while the subscription was being
+      // set up: close it right away instead of leaking it.
+      if (version !== this.dataVersion) { unsubscribe(); return true; }
+      this.forecastUnsubscribers.set(type, unsubscribe);
+      return true;
+    } catch (error) {
+      console.warn("Weather Clock Card could not subscribe to forecast", type, entity, error);
+      return false;
+    }
+  }
   private loadCachedForecast(entity: string, type: ForecastType): void {
     // Never let stale cached data overwrite data that has already arrived live.
-    if (this.forecastSubscriptions.has(type)) return;
+    if (this.liveForecasts.has(type)) return;
     const attribute = this.hass?.states[entity]?.attributes.forecast;
     const forecast = Array.isArray(attribute) && attribute.length ? (attribute as Forecast[]) : readForecastCache(entity, type);
     if (forecast) this.applyForecast(type, forecast);
   }
   private applyForecast(type: ForecastType, data: Forecast[]): void {
-    if (type === "hourly") { this.hourly = data; this.hourlyLoaded = true; }
-    else { this.daily = data; this.dailyLoaded = true; }
+    if (type === "hourly") this.hourly = data; else this.daily = data;
+    this.markLoaded(type);
+  }
+  private markLoaded(type: ForecastType): void {
+    if (type === "hourly") this.hourlyLoaded = true; else this.dailyLoaded = true;
   }
   private async fetchCalendars(): Promise<void> {
     if (!this.hass || !this.config) return;
@@ -227,33 +263,6 @@ export class WeatherClockCard extends LitElement {
       return typeof message === "string" && message ? [{ summary: message, start: start.toISOString(), end: end.toISOString() }] : [];
     }));
     this.events = responses.flat().sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  }
-  /* Kept for newer HA instances that push calendar changes immediately. */
-  private async subscribeLiveUpdates(): Promise<void> {
-    if (!this.hass || !this.config) return;
-    const subscribe = async (entity: string, forecastType: ForecastType) => {
-      this.forecastSubscriptionRequests.add(forecastType);
-      try {
-        const unsubscribe = await this.hass!.connection.subscribeMessage(
-          (message) => {
-            const data = (message.forecast ?? message.event?.forecast ?? []) as Forecast[];
-            this.liveForecasts.add(forecastType);
-            this.applyForecast(forecastType, data);
-            if (data.length) writeForecastCache(entity, forecastType, data);
-          },
-          { type: "weather/subscribe_forecast", entity_id: entity, forecast_type: forecastType },
-        );
-        this.unsubscribers.push(unsubscribe);
-        this.forecastSubscriptions.add(forecastType);
-      } catch (error) {
-        console.warn("Weather Clock Card could not subscribe to forecast", forecastType, entity, error);
-      } finally {
-        // Whatever happened, stop reserving placeholder space for this forecast.
-        if (forecastType === "hourly") this.hourlyLoaded = true; else this.dailyLoaded = true;
-        this.forecastSubscriptionRequests.delete(forecastType);
-      }
-    };
-    await Promise.all([subscribe(this.config.hourly_weather ?? this.config.current_weather, "hourly"), subscribe(this.config.daily_weather ?? this.config.current_weather, "daily")]);
   }
   private async subscribeCalendar(entity: string): Promise<void> {
     if (!this.hass) return;
