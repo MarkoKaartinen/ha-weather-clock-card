@@ -50,6 +50,21 @@ type CalendarEvent = { summary?: string; start: string; end: string };
 type ActionResult<T> = { response?: T };
 declare global { interface Window { customCards?: Array<Record<string, string>>; } }
 
+// The last received forecasts are kept in localStorage so a freshly opened
+// dashboard can render them immediately, before the WebSocket subscription has
+// delivered its first message. This avoids the card growing once forecasts load.
+type ForecastType = "hourly" | "daily";
+const FORECAST_CACHE_PREFIX = "weather-clock-card:forecast:";
+function readForecastCache(entity: string, type: ForecastType): Forecast[] | undefined {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(`${FORECAST_CACHE_PREFIX}${type}:${entity}`) ?? "null");
+    return Array.isArray(parsed) && parsed.length ? (parsed as Forecast[]) : undefined;
+  } catch { return undefined; }
+}
+function writeForecastCache(entity: string, type: ForecastType, data: Forecast[]): void {
+  try { window.localStorage.setItem(`${FORECAST_CACHE_PREFIX}${type}:${entity}`, JSON.stringify(data)); } catch { /* Storage can be unavailable or full. */ }
+}
+
 const ICONS: Record<string, string> = {
   "clear-day": clearDay, "clear-night": clearNight, cloudy, drizzle, fog, hail,
   "not-available": unavailable, overcast, "partly-cloudy-day": partlyCloudyDay,
@@ -61,6 +76,10 @@ export class WeatherClockCard extends LitElement {
   @property({ attribute: false }) public hass?: Hass;
   @state() private hourly: Forecast[] = [];
   @state() private daily: Forecast[] = [];
+  // True once forecast data (cached or live) or a definitive failure has been seen.
+  // Until then an invisible placeholder reserves the section's height.
+  @state() private hourlyLoaded = false;
+  @state() private dailyLoaded = false;
   @state() private events: CalendarEvent[] = [];
   @state() private now = new Date();
   private config?: CardConfig;
@@ -83,6 +102,8 @@ export class WeatherClockCard extends LitElement {
   public setConfig(config: CardConfig): void {
     if (!config.current_weather) throw new Error("current_weather is required");
     this.config = config;
+    this.hourly = []; this.daily = [];
+    this.hourlyLoaded = false; this.dailyLoaded = false;
     this.dataVersion += 1;
     this.needsInitialData = true;
     this.queueInitialDataLoad();
@@ -145,13 +166,20 @@ export class WeatherClockCard extends LitElement {
     // Some integrations still expose their latest forecast in the entity
     // attributes. Render that cached value synchronously so editor previews
     // and a freshly opened dashboard do not start out empty.
-    this.loadCachedForecast(this.config.hourly_weather ?? this.config.current_weather, (data) => (this.hourly = data));
-    this.loadCachedForecast(this.config.daily_weather ?? this.config.current_weather, (data) => (this.daily = data));
+    this.loadCachedForecast(this.config.hourly_weather ?? this.config.current_weather, "hourly");
+    this.loadCachedForecast(this.config.daily_weather ?? this.config.current_weather, "daily");
     await Promise.all([this.subscribeLiveUpdates(), this.fetchCalendars()]);
   }
-  private loadCachedForecast(entity: string, setter: (data: Forecast[]) => void): void {
-    const forecast = this.hass?.states[entity]?.attributes.forecast;
-    if (Array.isArray(forecast)) setter(forecast as Forecast[]);
+  private loadCachedForecast(entity: string, type: ForecastType): void {
+    // Never let stale cached data overwrite data that has already arrived live.
+    if (this.forecastSubscriptions.has(type)) return;
+    const attribute = this.hass?.states[entity]?.attributes.forecast;
+    const forecast = Array.isArray(attribute) && attribute.length ? (attribute as Forecast[]) : readForecastCache(entity, type);
+    if (forecast) this.applyForecast(type, forecast);
+  }
+  private applyForecast(type: ForecastType, data: Forecast[]): void {
+    if (type === "hourly") { this.hourly = data; this.hourlyLoaded = true; }
+    else { this.daily = data; this.dailyLoaded = true; }
   }
   private async fetchCalendars(): Promise<void> {
     if (!this.hass || !this.config) return;
@@ -175,11 +203,15 @@ export class WeatherClockCard extends LitElement {
   /* Kept for newer HA instances that push calendar changes immediately. */
   private async subscribeLiveUpdates(): Promise<void> {
     if (!this.hass || !this.config) return;
-    const subscribe = async (entity: string, forecastType: "hourly" | "daily", setter: (data: Forecast[]) => void) => {
+    const subscribe = async (entity: string, forecastType: ForecastType) => {
       this.forecastSubscriptionRequests.add(forecastType);
       try {
         const unsubscribe = await this.hass!.connection.subscribeMessage(
-          (message) => setter(message.forecast ?? message.event?.forecast ?? []),
+          (message) => {
+            const data = (message.forecast ?? message.event?.forecast ?? []) as Forecast[];
+            this.applyForecast(forecastType, data);
+            if (data.length) writeForecastCache(entity, forecastType, data);
+          },
           { type: "weather/subscribe_forecast", entity_id: entity, forecast_type: forecastType },
         );
         this.unsubscribers.push(unsubscribe);
@@ -187,10 +219,12 @@ export class WeatherClockCard extends LitElement {
       } catch (error) {
         console.warn("Weather Clock Card could not subscribe to forecast", forecastType, entity, error);
       } finally {
+        // Whatever happened, stop reserving placeholder space for this forecast.
+        if (forecastType === "hourly") this.hourlyLoaded = true; else this.dailyLoaded = true;
         this.forecastSubscriptionRequests.delete(forecastType);
       }
     };
-    await Promise.all([subscribe(this.config.hourly_weather ?? this.config.current_weather, "hourly", (data) => (this.hourly = data)), subscribe(this.config.daily_weather ?? this.config.current_weather, "daily", (data) => (this.daily = data))]);
+    await Promise.all([subscribe(this.config.hourly_weather ?? this.config.current_weather, "hourly"), subscribe(this.config.daily_weather ?? this.config.current_weather, "daily")]);
   }
   private async subscribeCalendar(entity: string): Promise<void> {
     if (!this.hass) return;
@@ -238,6 +272,13 @@ export class WeatherClockCard extends LitElement {
       ${daily ? nothing : html`<div class="wind">${windArrow(item.wind_bearing)} ${formatWind(item.wind_speed, this.weatherEntity()?.attributes.wind_speed_unit as string ?? "")}</div>${item.wind_gust_speed !== undefined ? html`<div class="gust">💨 ${formatWind(item.wind_gust_speed, this.weatherEntity()?.attributes.wind_speed_unit as string ?? "")}</div>` : nothing}`}
     </div>`;
   }
+  // Invisible stand-in with the same markup as real forecast items, so the card
+  // keeps its final height while the first forecast is still loading.
+  private renderPlaceholder(kind: ForecastType, count: number): TemplateResult {
+    const daily = kind === "daily";
+    const items = Array.from({ length: count }, () => ({ datetime: this.now.toISOString(), wind_gust_speed: daily ? undefined : 0 }));
+    return html`<section class="forecast ${kind} placeholder" aria-hidden="true">${items.map((item) => this.renderForecast(item, daily))}</section>`;
+  }
   render(): TemplateResult {
     if (!this.config || !this.hass) return html``;
     const weather = this.weatherEntity();
@@ -272,8 +313,8 @@ export class WeatherClockCard extends LitElement {
         </div>
       </section>
       ${this.config.show_calendar !== false ? html`<section class="calendar" part="calendar">${this.config.show_calendar_icon ? html`<ha-icon icon=${this.config.calendar_icon ?? "mdi:calendar-today"}></ha-icon>` : nothing}<div><strong>${this.config.calendar_title ?? this.t("today", "Today")}</strong>${calendarEvents.length ? calendarEvents.map((event) => html`<div>${event.start?.includes("T") ? `${this.eventTime(event)} ` : ""}${event.summary ?? ""}</div>`) : html`<div class="muted">${this.t("no_events", "No events today")}</div>`}</div></section>` : nothing}
-      ${this.config.show_hourly_forecast !== false && hourly.length ? html`<section class="forecast hourly" part="hourly-forecast">${hourly.map((item) => this.renderForecast(item))}</section>` : nothing}
-      ${this.config.show_daily_forecast !== false && daily.length ? html`<section class="forecast daily" part="daily-forecast">${daily.map((item) => this.renderForecast(item, true))}</section>` : nothing}
+      ${this.config.show_hourly_forecast === false ? nothing : hourly.length ? html`<section class="forecast hourly" part="hourly-forecast">${hourly.map((item) => this.renderForecast(item))}</section>` : this.hourlyLoaded ? nothing : this.renderPlaceholder("hourly", this.config.hourly_forecast_count ?? 5)}
+      ${this.config.show_daily_forecast === false ? nothing : daily.length ? html`<section class="forecast daily" part="daily-forecast">${daily.map((item) => this.renderForecast(item, true))}</section>` : this.dailyLoaded ? nothing : this.renderPlaceholder("daily", this.config.daily_forecast_count ?? 5)}
     </ha-card>`;
   }
   private eventTime(event: CalendarEvent): string {
@@ -286,7 +327,7 @@ export class WeatherClockCard extends LitElement {
     ha-card { height:auto; overflow:hidden; color:var(--primary-text-color); background:var(--ha-card-background, var(--card-background-color)); border-radius:var(--ha-card-border-radius, 24px); }
     section { box-sizing:border-box; } .current { padding:12px 24px; } .current-main { display:flex; align-items:center; justify-content:space-between; gap:16px; } .date,.condition { font-weight:700; text-transform:uppercase; letter-spacing:.02em; } .date { font-size:1rem; margin-bottom:4px; } .clock { display:block; font-size:var(--weather-clock-clock-size); font-weight:800; line-height:1; margin:4px 0 12px; letter-spacing:-.06em; } .condition { font-size:1rem; } .temperature-row { display:flex; align-items:center; gap:16px; margin:4px 0 8px; } .temperature { font-size:40px; font-weight:800; line-height:1; letter-spacing:-.06em; } .sensor-list { font-size:14px; font-weight:700; line-height:1.35; text-transform:uppercase; } .wind-details { font-size:14px; font-weight:700; } .wind-details span { margin-left:8px; } .current-icon { width:var(--weather-clock-icon-size); min-width:var(--weather-clock-icon-size); height:var(--weather-clock-icon-size); object-fit:contain; }
     .calendar { display:flex; gap:12px; align-items:center; padding:12px 24px; border-top:1px solid var(--divider-color); border-bottom:1px solid var(--divider-color); line-height:1.25; } .calendar ha-icon { color:var(--weather-clock-accent); } .calendar strong { display:block; margin-bottom:0; } .muted { color:var(--secondary-text-color); }
-    .forecast { display:flex; align-items:start; justify-content:space-between; gap:8px; padding:12px 16px; } .daily { border-top:1px solid var(--divider-color); } .forecast-item { display:flex; flex:1 1 0; flex-direction:column; align-items:center; gap:2px; min-width:0; align-self:start; text-align:center; font-weight:700; line-height:1.15; } .forecast-time { min-height:0; margin:0; font-size:16px; line-height:1.2; text-transform:capitalize; } .forecast-icon { display:block; width:88px; height:88px; object-fit:contain; margin:-10px auto -8px; } .forecast-temperature { font-size:18px; } .wind,.gust { white-space:nowrap; margin:0; font-size:14px; }
+    .forecast { display:flex; align-items:start; justify-content:space-between; gap:8px; padding:12px 16px; } .daily { border-top:1px solid var(--divider-color); } .forecast-item { display:flex; flex:1 1 0; flex-direction:column; align-items:center; gap:2px; min-width:0; align-self:start; text-align:center; font-weight:700; line-height:1.15; } .forecast-time { min-height:0; margin:0; font-size:16px; line-height:1.2; text-transform:capitalize; } .placeholder { visibility:hidden; } .forecast-icon { display:block; width:88px; height:88px; object-fit:contain; margin:-10px auto -8px; } .forecast-temperature { font-size:18px; } .wind,.gust { white-space:nowrap; margin:0; font-size:14px; }
     @media (max-width: 500px) { .current { padding:16px 22px; } .calendar { padding:6px 22px; } .clock { font-size:3.7rem; } .forecast { padding:8px; gap:2px; } .forecast-icon { width:66px; height:66px; margin:-7px auto -6px; } .forecast-time { font-size:.85rem; } .forecast-temperature { font-size:1.25rem; } .wind,.gust { font-size:.75rem; } }
   `;
 }
