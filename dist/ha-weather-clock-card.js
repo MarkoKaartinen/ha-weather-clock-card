@@ -95,8 +95,8 @@ let S = class extends HTMLElement {
       this[t] = n;
     } };
     return { get: a, set(n) {
-      const c = a == null ? void 0 : a.call(this);
-      r == null || r.call(this, n), this.requestUpdate(e, c, s);
+      const o = a == null ? void 0 : a.call(this);
+      r == null || r.call(this, n), this.requestUpdate(e, o, s);
     }, configurable: !0, enumerable: !0 };
   }
   static getPropertyOptions(e) {
@@ -192,17 +192,17 @@ let S = class extends HTMLElement {
     var r, n;
     const s = this.constructor, a = s._$Eh.get(e);
     if (a !== void 0 && this._$Em !== a) {
-      const c = s.getPropertyOptions(a), o = typeof c.converter == "function" ? { fromAttribute: c.converter } : ((r = c.converter) == null ? void 0 : r.fromAttribute) !== void 0 ? c.converter : Z;
+      const o = s.getPropertyOptions(a), c = typeof o.converter == "function" ? { fromAttribute: o.converter } : ((r = o.converter) == null ? void 0 : r.fromAttribute) !== void 0 ? o.converter : Z;
       this._$Em = a;
-      const u = o.fromAttribute(t, c.type);
+      const u = c.fromAttribute(t, o.type);
       this[a] = u ?? ((n = this._$Ej) == null ? void 0 : n.get(a)) ?? u, this._$Em = null;
     }
   }
   requestUpdate(e, t, s, a = !1, r) {
     var n;
     if (e !== void 0) {
-      const c = this.constructor;
-      if (a === !1 && (r = this[e]), s ?? (s = c.getPropertyOptions(e)), !((s.hasChanged ?? Q)(r, t) || s.useDefault && s.reflect && r === ((n = this._$Ej) == null ? void 0 : n.get(e)) && !this.hasAttribute(c._$Eu(e, s)))) return;
+      const o = this.constructor;
+      if (a === !1 && (r = this[e]), s ?? (s = o.getPropertyOptions(e)), !((s.hasChanged ?? Q)(r, t) || s.useDefault && s.reflect && r === ((n = this._$Ej) == null ? void 0 : n.get(e)) && !this.hasAttribute(o._$Eu(e, s)))) return;
       this.C(e, t, s);
     }
     this.isUpdatePending === !1 && (this._$ES = this._$EP());
@@ -233,8 +233,8 @@ let S = class extends HTMLElement {
       }
       const a = this.constructor.elementProperties;
       if (a.size > 0) for (const [r, n] of a) {
-        const { wrapped: c } = n, o = this[r];
-        c !== !0 || this._$AL.has(r) || o === void 0 || this.C(r, void 0, n, o);
+        const { wrapped: o } = n, c = this[r];
+        o !== !0 || this._$AL.has(r) || c === void 0 || this.C(r, void 0, n, c);
       }
     }
     let e = !1;
@@ -294,12 +294,12 @@ function w2(i, e) {
 const D2 = (i, e) => {
   const t = i.length - 1, s = [];
   let a, r = e === 2 ? "<svg>" : e === 3 ? "<math>" : "", n = x;
-  for (let c = 0; c < t; c++) {
-    const o = i[c];
+  for (let o = 0; o < t; o++) {
+    const c = i[o];
     let u, d, l = -1, C = 0;
-    for (; C < o.length && (n.lastIndex = C, d = n.exec(o), d !== null); ) C = n.lastIndex, n === x ? d[1] === "!--" ? n = c2 : d[1] !== void 0 ? n = l2 : d[2] !== void 0 ? (v2.test(d[2]) && (a = RegExp("</" + d[2], "g")), n = v) : d[3] !== void 0 && (n = v) : n === v ? d[0] === ">" ? (n = a ?? x, l = -1) : d[1] === void 0 ? l = -2 : (l = n.lastIndex - d[2].length, u = d[1], n = d[3] === void 0 ? v : d[3] === '"' ? h2 : d2) : n === h2 || n === d2 ? n = v : n === c2 || n === l2 ? n = x : (n = v, a = void 0);
-    const f = n === v && i[c + 1].startsWith("/>") ? " " : "";
-    r += n === x ? o + O2 : l >= 0 ? (s.push(u), o.slice(0, l) + y2 + o.slice(l) + y + f) : o + y + (l === -2 ? c : f);
+    for (; C < c.length && (n.lastIndex = C, d = n.exec(c), d !== null); ) C = n.lastIndex, n === x ? d[1] === "!--" ? n = c2 : d[1] !== void 0 ? n = l2 : d[2] !== void 0 ? (v2.test(d[2]) && (a = RegExp("</" + d[2], "g")), n = v) : d[3] !== void 0 && (n = v) : n === v ? d[0] === ">" ? (n = a ?? x, l = -1) : d[1] === void 0 ? l = -2 : (l = n.lastIndex - d[2].length, u = d[1], n = d[3] === void 0 ? v : d[3] === '"' ? h2 : d2) : n === h2 || n === d2 ? n = v : n === c2 || n === l2 ? n = x : (n = v, a = void 0);
+    const f = n === v && i[o + 1].startsWith("/>") ? " " : "";
+    r += n === x ? c + O2 : l >= 0 ? (s.push(u), c.slice(0, l) + y2 + c.slice(l) + y + f) : c + y + (l === -2 ? o : f);
   }
   return [w2(i, r + (i[t] || "<?>") + (e === 2 ? "</svg>" : e === 3 ? "</math>" : "")), s];
 };
@@ -308,29 +308,29 @@ class H {
     let a;
     this.parts = [];
     let r = 0, n = 0;
-    const c = e.length - 1, o = this.parts, [u, d] = D2(e, t);
+    const o = e.length - 1, c = this.parts, [u, d] = D2(e, t);
     if (this.el = H.createElement(u, s), w.currentNode = this.el.content, t === 2 || t === 3) {
       const l = this.el.content.firstChild;
       l.replaceWith(...l.childNodes);
     }
-    for (; (a = w.nextNode()) !== null && o.length < c; ) {
+    for (; (a = w.nextNode()) !== null && c.length < o; ) {
       if (a.nodeType === 1) {
         if (a.hasAttributes()) for (const l of a.getAttributeNames()) if (l.endsWith(y2)) {
           const C = d[n++], f = a.getAttribute(l).split(y), U = /([.?@])?(.*)/.exec(C);
-          o.push({ type: 1, index: r, name: U[2], strings: f, ctor: U[1] === "." ? I2 : U[1] === "?" ? Z2 : U[1] === "@" ? V2 : B }), a.removeAttribute(l);
-        } else l.startsWith(y) && (o.push({ type: 6, index: r }), a.removeAttribute(l));
+          c.push({ type: 1, index: r, name: U[2], strings: f, ctor: U[1] === "." ? I2 : U[1] === "?" ? Z2 : U[1] === "@" ? V2 : B }), a.removeAttribute(l);
+        } else l.startsWith(y) && (c.push({ type: 6, index: r }), a.removeAttribute(l));
         if (v2.test(a.tagName)) {
           const l = a.textContent.split(y), C = l.length - 1;
           if (C > 0) {
             a.textContent = V ? V.emptyScript : "";
-            for (let f = 0; f < C; f++) a.append(l[f], N()), w.nextNode(), o.push({ type: 2, index: ++r });
+            for (let f = 0; f < C; f++) a.append(l[f], N()), w.nextNode(), c.push({ type: 2, index: ++r });
             a.append(l[C], N());
           }
         }
-      } else if (a.nodeType === 8) if (a.data === _2) o.push({ type: 2, index: r });
+      } else if (a.nodeType === 8) if (a.data === _2) c.push({ type: 2, index: r });
       else {
         let l = -1;
-        for (; (l = a.data.indexOf(y, l + 1)) !== -1; ) o.push({ type: 7, index: r }), l += y.length - 1;
+        for (; (l = a.data.indexOf(y, l + 1)) !== -1; ) c.push({ type: 7, index: r }), l += y.length - 1;
       }
       r++;
     }
@@ -341,11 +341,11 @@ class H {
   }
 }
 function E(i, e, t = i, s) {
-  var n, c;
+  var n, o;
   if (e === L) return e;
   let a = s !== void 0 ? (n = t._$Co) == null ? void 0 : n[s] : t._$Cl;
   const r = P(e) ? void 0 : e._$litDirective$;
-  return (a == null ? void 0 : a.constructor) !== r && ((c = a == null ? void 0 : a._$AO) == null || c.call(a, !1), r === void 0 ? a = void 0 : (a = new r(i), a._$AT(i, t, s)), s !== void 0 ? (t._$Co ?? (t._$Co = []))[s] = a : t._$Cl = a), a !== void 0 && (e = E(i, a._$AS(i, e.values), a, s)), e;
+  return (a == null ? void 0 : a.constructor) !== r && ((o = a == null ? void 0 : a._$AO) == null || o.call(a, !1), r === void 0 ? a = void 0 : (a = new r(i), a._$AT(i, t, s)), s !== void 0 ? (t._$Co ?? (t._$Co = []))[s] = a : t._$Cl = a), a !== void 0 && (e = E(i, a._$AS(i, e.values), a, s)), e;
 }
 class R2 {
   constructor(e, t) {
@@ -360,13 +360,13 @@ class R2 {
   u(e) {
     const { el: { content: t }, parts: s } = this._$AD, a = ((e == null ? void 0 : e.creationScope) ?? $).importNode(t, !0);
     w.currentNode = a;
-    let r = w.nextNode(), n = 0, c = 0, o = s[0];
-    for (; o !== void 0; ) {
-      if (n === o.index) {
+    let r = w.nextNode(), n = 0, o = 0, c = s[0];
+    for (; c !== void 0; ) {
+      if (n === c.index) {
         let u;
-        o.type === 2 ? u = new F(r, r.nextSibling, this, e) : o.type === 1 ? u = new o.ctor(r, o.name, o.strings, this, e) : o.type === 6 && (u = new z2(r, this, e)), this._$AV.push(u), o = s[++c];
+        c.type === 2 ? u = new F(r, r.nextSibling, this, e) : c.type === 1 ? u = new c.ctor(r, c.name, c.strings, this, e) : c.type === 6 && (u = new z2(r, this, e)), this._$AV.push(u), c = s[++o];
       }
-      n !== (o == null ? void 0 : o.index) && (r = w.nextNode(), n++);
+      n !== (c == null ? void 0 : c.index) && (r = w.nextNode(), n++);
     }
     return w.currentNode = $, a;
   }
@@ -411,8 +411,8 @@ class F {
     const { values: t, _$litType$: s } = e, a = typeof s == "number" ? this._$AC(e) : (s.el === void 0 && (s.el = H.createElement(w2(s.h, s.h[0]), this.options)), s);
     if (((r = this._$AH) == null ? void 0 : r._$AD) === a) this._$AH.p(t);
     else {
-      const n = new R2(a, this), c = n.u(this.options);
-      n.p(t), this.T(c), this._$AH = n;
+      const n = new R2(a, this), o = n.u(this.options);
+      n.p(t), this.T(o), this._$AH = n;
     }
   }
   _$AC(e) {
@@ -453,9 +453,9 @@ class B {
     let n = !1;
     if (r === void 0) e = E(this, e, t, 0), n = !P(e) || e !== this._$AH && e !== L, n && (this._$AH = e);
     else {
-      const c = e;
-      let o, u;
-      for (e = r[0], o = 0; o < r.length - 1; o++) u = E(this, c[s + o], t, o), u === L && (u = this._$AH[o]), n || (n = !P(u) || u !== this._$AH[o]), u === h ? e = h : e !== h && (e += (u ?? "") + r[o + 1]), this._$AH[o] = u;
+      const o = e;
+      let c, u;
+      for (e = r[0], c = 0; c < r.length - 1; c++) u = E(this, o[s + c], t, c), u === L && (u = this._$AH[c]), n || (n = !P(u) || u !== this._$AH[c]), u === h ? e = h : e !== h && (e += (u ?? "") + r[c + 1]), this._$AH[c] = u;
     }
     n && !a && this.j(e);
   }
@@ -571,18 +571,18 @@ const W2 = { attribute: !0, type: String, converter: Z, reflect: !1, hasChanged:
   let r = globalThis.litPropertyMetadata.get(a);
   if (r === void 0 && globalThis.litPropertyMetadata.set(a, r = /* @__PURE__ */ new Map()), s === "setter" && ((i = Object.create(i)).wrapped = !0), r.set(t.name, i), s === "accessor") {
     const { name: n } = t;
-    return { set(c) {
-      const o = e.get.call(this);
-      e.set.call(this, c), this.requestUpdate(n, o, i, !0, c);
-    }, init(c) {
-      return c !== void 0 && this.C(n, void 0, i, c), c;
+    return { set(o) {
+      const c = e.get.call(this);
+      e.set.call(this, o), this.requestUpdate(n, c, i, !0, o);
+    }, init(o) {
+      return o !== void 0 && this.C(n, void 0, i, o), o;
     } };
   }
   if (s === "setter") {
     const { name: n } = t;
-    return function(c) {
-      const o = this[n];
-      e.call(this, c), this.requestUpdate(n, o, i, !0, c);
+    return function(o) {
+      const c = this[n];
+      e.call(this, o), this.requestUpdate(n, c, i, !0, o);
     };
   }
   throw Error("Unsupported decorator location: " + s);
@@ -810,10 +810,10 @@ let m = class extends A {
     try {
       const s = await this.hass.connection.subscribeMessage(
         (a) => {
-          var n;
+          var o;
           if (t !== this.dataVersion) return;
-          const r = a.forecast ?? ((n = a.event) == null ? void 0 : n.forecast) ?? [];
-          this.liveForecasts.add(e), this.applyForecast(e, r), r.length && C2(i, e, r);
+          const r = (a == null ? void 0 : a.forecast) ?? ((o = a == null ? void 0 : a.event) == null ? void 0 : o.forecast), n = Array.isArray(r) ? r : [];
+          n.length && (this.liveForecasts.add(e), this.applyForecast(e, n), C2(i, e, n));
         },
         { type: "weather/subscribe_forecast", entity_id: i, forecast_type: e }
       );
@@ -841,20 +841,20 @@ let m = class extends A {
     const e = new Date(i);
     e.setDate(e.getDate() + 1);
     const t = this.config.calendars ?? [], s = await Promise.all(t.map(async (a) => {
-      var n, c, o, u;
+      var n, o, c, u;
       try {
-        const l = ((c = (n = (await this.hass.callWS({
+        const l = ((o = (n = (await this.hass.callWS({
           type: "call_service",
           domain: "calendar",
           service: "get_events",
           service_data: { start_date_time: i.toISOString(), end_date_time: e.toISOString() },
           target: { entity_id: a },
           return_response: !0
-        })).response) == null ? void 0 : n[a]) == null ? void 0 : c.events) ?? [];
+        })).response) == null ? void 0 : n[a]) == null ? void 0 : o.events) ?? [];
         if (l.length) return l;
       } catch {
       }
-      const r = (u = (o = this.hass) == null ? void 0 : o.states[a]) == null ? void 0 : u.attributes.message;
+      const r = (u = (c = this.hass) == null ? void 0 : c.states[a]) == null ? void 0 : u.attributes.message;
       return typeof r == "string" && r ? [{ summary: r, start: i.toISOString(), end: e.toISOString() }] : [];
     }));
     this.events = s.flat().sort((a, r) => String(a.start).localeCompare(String(r.start)));
@@ -869,7 +869,7 @@ let m = class extends A {
       const s = await this.hass.connection.subscribeMessage((a) => {
         var n;
         const r = a.events ?? ((n = a.event) == null ? void 0 : n.events) ?? [];
-        this.eventsByCalendar.set(i, r), this.events = [...this.eventsByCalendar.values()].flat().sort((c, o) => String(c.start).localeCompare(String(o.start)));
+        this.eventsByCalendar.set(i, r), this.events = [...this.eventsByCalendar.values()].flat().sort((o, c) => String(o.start).localeCompare(String(c.start)));
       }, { type: "calendar/event/subscribe", entity_id: i, start: e.toISOString(), end: t.toISOString() });
       this.unsubscribers.push(s);
     } catch {
@@ -900,13 +900,13 @@ let m = class extends A {
     return i ? o0(i) ? (this.locale().toLowerCase().startsWith("fi") ? Y.conditions : z.conditions)[i] ?? i.replaceAll("-", " ") : `${this.t("unknown_condition", "Unknown condition")}: ${i}` : "—";
   }
   renderForecast(i, e = !1) {
-    var r, n, c;
+    var r, n, o;
     const t = ((r = this.weatherEntity()) == null ? void 0 : r.attributes.temperature_unit) ?? "°", s = R(i.datetime), a = e ? new Intl.DateTimeFormat(this.locale(), { weekday: "short", day: "numeric", month: "numeric" }).format(s) : this.formatTime(s);
     return p`<div class="forecast-item">
       <div class="forecast-time">${a}</div>
       <img class="forecast-icon" src=${this.icon(i.condition, i.datetime)} alt=${i.condition ?? ""} />
       <div class="forecast-temperature">${J(i.temperature, t)}</div>
-      ${e ? h : p`<div class="wind">${p2(i.wind_bearing)} ${D(i.wind_speed, ((n = this.weatherEntity()) == null ? void 0 : n.attributes.wind_speed_unit) ?? "")}</div>${i.wind_gust_speed !== void 0 ? p`<div class="gust">💨 ${D(i.wind_gust_speed, ((c = this.weatherEntity()) == null ? void 0 : c.attributes.wind_speed_unit) ?? "")}</div>` : h}`}
+      ${e ? h : p`<div class="wind">${p2(i.wind_bearing)} ${D(i.wind_speed, ((n = this.weatherEntity()) == null ? void 0 : n.attributes.wind_speed_unit) ?? "")}</div>${i.wind_gust_speed !== void 0 ? p`<div class="gust">💨 ${D(i.wind_gust_speed, ((o = this.weatherEntity()) == null ? void 0 : o.attributes.wind_speed_unit) ?? "")}</div>` : h}`}
     </div>`;
   }
   // Invisible stand-in with the same markup as real forecast items, so the card
@@ -920,10 +920,10 @@ let m = class extends A {
     if (!this.config || !this.hass) return p``;
     const i = this.weatherEntity(), e = (i == null ? void 0 : i.attributes) ?? {}, t = i == null ? void 0 : i.state, s = e.temperature_unit ?? "°", a = this.config.temperature_entity ? (u = this.hass.states[this.config.temperature_entity]) == null ? void 0 : u.state : e.temperature, r = this.hourly.filter((d) => R(d.datetime).getTime() > this.now.getTime()).slice(0, this.config.hourly_forecast_count ?? 5), n = new Date(this.now);
     n.setHours(0, 0, 0, 0);
-    const c = this.daily.filter((d) => {
+    const o = this.daily.filter((d) => {
       const l = R(d.datetime);
       return l.setHours(0, 0, 0, 0), l.getTime() > n.getTime();
-    }).slice(0, this.config.daily_forecast_count ?? 5), o = this.events.length ? this.events : (this.config.calendars ?? []).flatMap((d) => {
+    }).slice(0, this.config.daily_forecast_count ?? 5), c = this.events.length ? this.events : (this.config.calendars ?? []).flatMap((d) => {
       var C, f;
       const l = (f = (C = this.hass) == null ? void 0 : C.states[d]) == null ? void 0 : f.attributes.message;
       return typeof l == "string" && l ? [{ summary: l, start: "", end: "" }] : [];
@@ -946,12 +946,12 @@ let m = class extends A {
           <img class="current-icon" src=${this.icon(t)} alt=${t ?? ""} />
         </div>
       </section>
-      ${this.config.show_calendar !== !1 ? p`<section class="calendar" part="calendar">${this.config.show_calendar_icon ? p`<ha-icon icon=${this.config.calendar_icon ?? "mdi:calendar-today"}></ha-icon>` : h}<div><strong>${this.config.calendar_title ?? this.t("today", "Today")}</strong>${o.length ? o.map((d) => {
+      ${this.config.show_calendar !== !1 ? p`<section class="calendar" part="calendar">${this.config.show_calendar_icon ? p`<ha-icon icon=${this.config.calendar_icon ?? "mdi:calendar-today"}></ha-icon>` : h}<div><strong>${this.config.calendar_title ?? this.t("today", "Today")}</strong>${c.length ? c.map((d) => {
       var l;
       return p`<div>${(l = d.start) != null && l.includes("T") ? `${this.eventTime(d)} ` : ""}${d.summary ?? ""}</div>`;
     }) : p`<div class="muted">${this.t("no_events", "No events today")}</div>`}</div></section>` : h}
       ${this.config.show_hourly_forecast === !1 ? h : r.length ? p`<section class="forecast hourly" part="hourly-forecast">${r.map((d) => this.renderForecast(d))}</section>` : this.hourlyLoaded ? h : this.renderPlaceholder("hourly", this.config.hourly_forecast_count ?? 5)}
-      ${this.config.show_daily_forecast === !1 ? h : c.length ? p`<section class="forecast daily" part="daily-forecast">${c.map((d) => this.renderForecast(d, !0))}</section>` : this.dailyLoaded ? h : this.renderPlaceholder("daily", this.config.daily_forecast_count ?? 5)}
+      ${this.config.show_daily_forecast === !1 ? h : o.length ? p`<section class="forecast daily" part="daily-forecast">${o.map((d) => this.renderForecast(d, !0))}</section>` : this.dailyLoaded ? h : this.renderPlaceholder("daily", this.config.daily_forecast_count ?? 5)}
     </ha-card>`;
   }
   eventTime(i) {
@@ -1020,7 +1020,7 @@ let O = class extends A {
       { name: "entity", selector: { entity: { domain: "sensor" } } },
       { name: "label", selector: { text: {} } }
     ]} .computeLabel=${(r) => r.name === "entity" ? e ? "Sensori" : "Sensor" : e ? "Otsikko" : "Label"}
-          @value-changed=${(r) => this.updateSensors(i.map((n, c) => c === a ? r.detail.value : n))}></ha-form>
+          @value-changed=${(r) => this.updateSensors(i.map((n, o) => o === a ? r.detail.value : n))}></ha-form>
         <button class="remove" @click=${() => this.updateSensors(i.filter((r, n) => n !== a))} aria-label="Remove sensor">×</button>
       </div>`)}
       ${i.length < 3 ? p`<button class="add" @click=${() => this.updateSensors([...i, { entity: "", label: "" }])}>${e ? "Lisää sensori" : "Add sensor"}</button>` : h}

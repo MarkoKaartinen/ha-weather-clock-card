@@ -214,10 +214,14 @@ export class WeatherClockCard extends LitElement {
       const unsubscribe = await this.hass.connection.subscribeMessage(
         (message) => {
           if (version !== this.dataVersion) return;
-          const data = (message.forecast ?? message.event?.forecast ?? []) as Forecast[];
+          const forecast = message?.forecast ?? message?.event?.forecast;
+          const data = Array.isArray(forecast) ? (forecast as Forecast[]) : [];
+          // An empty or malformed event must not wipe usable data or stop the
+          // service response from filling the card.
+          if (!data.length) return;
           this.liveForecasts.add(type);
           this.applyForecast(type, data);
-          if (data.length) writeForecastCache(entity, type, data);
+          writeForecastCache(entity, type, data);
         },
         { type: "weather/subscribe_forecast", entity_id: entity, forecast_type: type },
       );
