@@ -92,6 +92,8 @@ export class WeatherClockCard extends LitElement {
   private dataVersion = 0;
   private forecastSubscriptions = new Set<"hourly" | "daily">();
   private forecastSubscriptionRequests = new Set<"hourly" | "daily">();
+  // Forecast types for which the live subscription has already delivered data.
+  private liveForecasts = new Set<ForecastType>();
 
   static getConfigElement() { return document.createElement("weather-clock-card-editor"); }
   static getStubConfig() { return { current_weather: "weather.home" }; }
@@ -104,6 +106,7 @@ export class WeatherClockCard extends LitElement {
     this.config = config;
     this.hourly = []; this.daily = [];
     this.hourlyLoaded = false; this.dailyLoaded = false;
+    this.liveForecasts.clear();
     this.dataVersion += 1;
     this.needsInitialData = true;
     this.queueInitialDataLoad();
@@ -168,7 +171,32 @@ export class WeatherClockCard extends LitElement {
     // and a freshly opened dashboard do not start out empty.
     this.loadCachedForecast(this.config.hourly_weather ?? this.config.current_weather, "hourly");
     this.loadCachedForecast(this.config.daily_weather ?? this.config.current_weather, "daily");
-    await Promise.all([this.subscribeLiveUpdates(), this.fetchCalendars()]);
+    // The subscription can take a long time to deliver its first message, while
+    // weather.get_forecasts answers immediately from the integration's data.
+    // Use the service response for the first frame; the subscription keeps it live.
+    await Promise.all([
+      this.fetchForecast(this.config.hourly_weather ?? this.config.current_weather, "hourly"),
+      this.fetchForecast(this.config.daily_weather ?? this.config.current_weather, "daily"),
+      this.subscribeLiveUpdates(),
+      this.fetchCalendars(),
+    ]);
+  }
+  private async fetchForecast(entity: string, type: ForecastType): Promise<void> {
+    if (!this.hass) return;
+    const version = this.dataVersion;
+    try {
+      const result = await this.hass.callWS<ActionResult<Record<string, { forecast?: Forecast[] }>>>({
+        type: "call_service", domain: "weather", service: "get_forecasts",
+        service_data: { type }, target: { entity_id: entity }, return_response: true,
+      });
+      const forecast = result.response?.[entity]?.forecast;
+      // Ignore the response if the config changed or live data got here first.
+      if (version !== this.dataVersion || this.liveForecasts.has(type) || !forecast?.length) return;
+      this.applyForecast(type, forecast);
+      writeForecastCache(entity, type, forecast);
+    } catch (error) {
+      console.warn("Weather Clock Card could not load initial forecast", type, entity, error);
+    }
   }
   private loadCachedForecast(entity: string, type: ForecastType): void {
     // Never let stale cached data overwrite data that has already arrived live.
@@ -209,6 +237,7 @@ export class WeatherClockCard extends LitElement {
         const unsubscribe = await this.hass!.connection.subscribeMessage(
           (message) => {
             const data = (message.forecast ?? message.event?.forecast ?? []) as Forecast[];
+            this.liveForecasts.add(forecastType);
             this.applyForecast(forecastType, data);
             if (data.length) writeForecastCache(entity, forecastType, data);
           },
